@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rice Leaf Disease Detection</title>
+<style>
+  :root {
+    --green-900: #14301a;
+    --green-700: #1f5a2b;
+    --green-500: #3b8d4a;
+    --gold: #c9a227;
+    --bg: #f3f6ef;
+    --card: #ffffff;
+    --text: #1d2b1f;
+    --muted: #5d6b5f;
+    --line: #dfe6d8;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font-family: "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
+
+  header { background: linear-gradient(135deg, var(--green-900), var(--green-700)); color: #fff; padding: 36px 20px 64px; text-align: center; border-bottom: 5px solid var(--gold); }
+  header h1 { margin: 0 0 8px; font-size: 2rem; letter-spacing: .3px; }
+  header p { margin: 0; color: #d6e8d6; font-size: 1rem; }
+
+  main { max-width: 960px; margin: -40px auto 40px; padding: 0 16px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 24px; box-shadow: 0 4px 14px rgba(20, 48, 26, .08); }
+  .card h2 { margin: 0 0 16px; font-size: 1.1rem; color: var(--green-700); }
+
+  .drop { border: 2px dashed var(--green-500); border-radius: 10px; min-height: 260px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; cursor: pointer; background: #f8fbf5; transition: background .2s; }
+  .drop:hover, .drop.over { background: #eaf4e4; }
+  .drop p { margin: 4px 0; color: var(--muted); }
+  .drop strong { color: var(--green-700); }
+  .drop img { max-width: 100%; max-height: 300px; border-radius: 8px; }
+
+  .actions { display: flex; gap: 10px; margin-top: 16px; }
+  button { font: inherit; border-radius: 8px; padding: 12px 20px; cursor: pointer; border: 0; }
+  #btn { flex: 1; background: var(--green-700); color: #fff; font-weight: 600; }
+  #btn:hover:not(:disabled) { background: var(--green-900); }
+  #btn:disabled { opacity: .45; cursor: not-allowed; }
+  #clear { background: #fff; color: var(--green-700); border: 1px solid var(--green-700); }
+
+  .placeholder { color: var(--muted); text-align: center; padding: 70px 10px; }
+  .label { font-size: .8rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0; }
+  .disease { font-size: 1.8rem; font-weight: 700; margin: 4px 0 12px; }
+  .disease.healthy { color: var(--green-500); }
+  .disease.sick { color: #a8421a; }
+  .bar { background: #e5ebdf; border-radius: 6px; height: 12px; overflow: hidden; }
+  .bar div { height: 100%; background: var(--green-500); border-radius: 6px; transition: width .6s; }
+  .conf { margin: 6px 0 18px; font-weight: 600; }
+  .warn { background: #fff6dc; border-left: 4px solid var(--gold); padding: 10px 12px; border-radius: 4px; margin-bottom: 16px; font-size: .92rem; }
+  .row { display: flex; justify-content: space-between; font-size: .92rem; margin-top: 12px; }
+  .row.small .bar { height: 7px; margin-top: 4px; }
+  .err { color: #a8421a; }
+
+  .spinner { width: 34px; height: 34px; border: 4px solid var(--line); border-top-color: var(--green-700); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 0 16px 30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rice Leaf Disease Detection</h1>
+  <p>Upload a photo of a rice leaf and the system will identify the disease.</p>
+</header>
+
+<main>
+  <div class="grid">
+    <section class="card">
+      <h2>1. Upload leaf image</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*" hidden>
+        <div id="hint">
+          <p><strong>Click to choose an image</strong></p>
+          <p>or drag and drop it here</p>
+          <p>JPG or PNG, one clear leaf</p>
+        </div>
+        <img id="preview" alt="Selected leaf" hidden>
+      </label>
+      <div class="actions">
+        <button id="btn" disabled>Analyse leaf</button>
+        <button id="clear" hidden>Clear</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Prediction</h2>
+      <div id="result" aria-live="polite">
+        <div class="placeholder">The result will appear here.</div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+ 
+</footer>
+
+<script>
+const fileInput = document.getElementById("file");
+const drop = document.getElementById("drop");
+const hint = document.getElementById("hint");
+const preview = document.getElementById("preview");
+const btn = document.getElementById("btn");
+const clearBtn = document.getElementById("clear");
+const result = document.getElementById("result");
+const EMPTY = '<div class="placeholder">The result will appear here.</div>';
+
+// "bacterial_leaf_blight" -> "Bacterial Leaf Blight"
+const pretty = n => n.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+
+function showFile(file) {
+  if (!file) return;
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  fileInput.files = dt.files;
+  preview.src = URL.createObjectURL(file);
+  preview.hidden = false;
+  hint.hidden = true;
+  btn.disabled = false;
+  clearBtn.hidden = false;
+  result.innerHTML = EMPTY;
+}
+
+fileInput.onchange = () => showFile(fileInput.files[0]);
+["dragenter", "dragover"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", ev => showFile(ev.dataTransfer.files[0]));
+
+clearBtn.onclick = () => {
+  fileInput.value = "";
+  preview.hidden = true;
+  hint.hidden = false;
+  btn.disabled = true;
+  clearBtn.hidden = true;
+  result.innerHTML = EMPTY;
+};
+
+btn.onclick = async () => {
+  btn.disabled = true;
+  result.innerHTML = '<div class="placeholder"><div class="spinner"></div>Analysing image...</div>';
+  const data = new FormData();
+  data.append("image", fileInput.files[0]);
+  try {
+    const res = await fetch("/predict", { method: "POST", body: data });
+    const out = await res.json();
+    if (out.error) { result.innerHTML = `<p class="err">${out.error}</p>`; return; }
+
+    const best = out.results[0];
+    const healthy = best.name.toLowerCase() === "healthy";
+    let html = `<p class="label">Predicted class</p>
+      <p class="disease ${healthy ? "healthy" : "sick"}">${pretty(best.name)}</p>
+      <p class="label">Confidence</p>
+      <div class="bar"><div style="width:${best.confidence}%"></div></div>
+      <p class="conf">${best.confidence.toFixed(2)}%</p>`;
+    if (best.confidence < 60)
+      html += '<div class="warn">Low confidence. Try a clearer, well-lit photo of a single leaf.</div>';
+    html += '<p class="label">Top 3 predictions</p>';
+    for (const r of out.results)
+      html += `<div class="row small"><span>${pretty(r.name)}</span><span>${r.confidence.toFixed(2)}%</span></div>
+               <div class="bar" style="height:7px"><div style="width:${r.confidence}%"></div></div>`;
+    result.innerHTML = html;
+  } catch (e) {
+    result.innerHTML = '<p class="err">Could not get a prediction. Check that app.py is still running.</p>';
+  } finally {
+    btn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
